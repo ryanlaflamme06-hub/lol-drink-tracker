@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LOL Drink Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --gold:    #C89B3C;
+    --gold-lt: #F0D080;
+    --bg:      #0A0A0F;
+    --surface: #12121A;
+    --border:  #2A2A3A;
+    --text:    #D8D4CC;
+    --muted:   #666070;
+  }
+
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'Barlow', sans-serif; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 2rem 1rem 3rem;
+  }
+
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0; opacity: 0.4;
+  }
+
+  .wrap { position: relative; z-index: 1; width: 100%; max-width: 560px; }
+
+  /* ── SHARED ── */
+  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.25em; color: var(--gold); text-transform: uppercase; margin-bottom: 0.5rem; }
+  h1 { font-family: 'Cinzel', serif; font-size: 2rem; font-weight: 900; color: var(--gold-lt); line-height: 1.1; text-shadow: 0 0 40px rgba(200,155,60,0.3); margin-bottom: 1.75rem; }
+  .hidden { display: none !important; }
+
+  /* ── SETUP ── */
+  #setup-screen { text-align: center; }
+
+  .ssl-notice {
+    background: rgba(200,155,60,0.08); border: 1px solid rgba(200,155,60,0.25);
+    border-radius: 8px; padding: 1rem 1.25rem; font-size: 13px;
+    color: var(--muted); line-height: 1.6; margin-bottom: 1.25rem; text-align: left;
+  }
+  .ssl-notice strong { color: var(--gold-lt); font-weight: 600; }
+  .ssl-notice a { color: var(--gold); text-decoration: underline; cursor: pointer; }
+
+  /* ── CHECKLIST SCREEN ── */
+  #checklist-screen { display: none; }
+
+  .check-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; margin-bottom: 1rem;
+  }
+  .check-head {
+    padding: 10px 14px; font-size: 10px; font-weight: 600;
+    letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .check-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    cursor: pointer; transition: background 0.15s;
+  }
+  .check-row:last-child { border-bottom: none; }
+  .check-row:hover { background: #1a1a24; }
+  .check-row.you { opacity: 0.5; cursor: default; }
+  .check-row.you:hover { background: transparent; }
+
+  .check-box {
+    width: 18px; height: 18px; border: 1px solid var(--border);
+    border-radius: 4px; flex-shrink: 0; display: flex;
+    align-items: center; justify-content: center; transition: all 0.15s;
+  }
+  .check-box.on { background: var(--gold); border-color: var(--gold); }
+  .check-box.on::after { content: '✓'; font-size: 11px; color: #000; font-weight: 700; }
+
+  .check-name { font-size: 14px; flex: 1; }
+  .check-you  { font-size: 11px; color: var(--gold); background: rgba(200,155,60,0.1); border: 1px solid rgba(200,155,60,0.2); border-radius: 3px; padding: 2px 6px; }
+
+  /* ── MAIN ── */
+  #main-screen { display: none; }
+
+  header { text-align: center; margin-bottom: 1.5rem; }
+
+  .conn-bar {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; margin-bottom: 1.25rem; font-size: 13px;
+  }
+  .conn-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); transition: background 0.3s; }
+  .conn-dot.live { background: #2ecc71; box-shadow: 0 0 6px rgba(46,204,113,0.5); animation: pulse 2s infinite; }
+  .conn-dot.err  { background: #e74c3c; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .conn-label  { flex: 1; color: var(--muted); }
+  .conn-label b { color: var(--text); font-weight: 500; }
+  .conn-manual { font-size: 11px; color: var(--muted); cursor: pointer; text-decoration: underline; flex-shrink: 0; }
+
+  .divider { display: flex; align-items: center; gap: 10px; margin-bottom: 1.5rem; }
+  .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--border)); }
+  .divider::after { background: linear-gradient(90deg, var(--border), transparent); }
+  .divider-icon { color: var(--gold); font-size: 14px; }
+
+  /* flash */
+  .flash {
+    border-radius: 6px; padding: 0.85rem 1rem; text-align: center;
+    margin-bottom: 1.25rem;
+    transition: opacity 0.4s, max-height 0.35s, padding 0.3s, margin 0.3s;
+    max-height: 80px; overflow: hidden; border: 1px solid transparent;
+  }
+  .flash.hidden { opacity:0; max-height:0; padding:0; margin:0; pointer-events:none; }
+  .flash.bad  { background:rgba(192,57,43,0.15);  border-color:rgba(192,57,43,0.4);  }
+  .flash.good { background:rgba(39,174,96,0.15);  border-color:rgba(39,174,96,0.4);  }
+  .flash.epic { background:rgba(142,68,173,0.15); border-color:rgba(142,68,173,0.4); }
+  .flash.multi { background:rgba(230,126,34,0.15); border-color:rgba(230,126,34,0.4); }
+  .flash-title { font-family:'Cinzel',serif; font-size:15px; font-weight:700; }
+  .flash.bad   .flash-title { color:#e74c3c; }
+  .flash.good  .flash-title { color:#2ecc71; }
+  .flash.epic  .flash-title { color:#9b59b6; }
+  .flash.multi .flash-title { color:#e67e22; }
+  .flash-sub { font-size:12px; color:var(--muted); margin-top:2px; }
+
+  /* section header */
+  .section-hd { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:0.75rem; }
+  .section-name { font-family:'Cinzel',serif; font-size:13px; font-weight:700; color:var(--gold-lt); }
+  .section-sips { font-size:12px; color:var(--muted); }
+  .section-sips span { font-weight:600; font-size:14px; color:var(--gold-lt); }
+
+  /* host event grid */
+  .grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:1.5rem; }
+  .grid.wide { grid-template-columns:repeat(3, minmax(0,1fr)); }
+
+  .evt {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 1.1rem 0.75rem; cursor: pointer;
+    text-align: center; transition: transform 0.1s, border-color 0.15s, background 0.15s;
+    user-select: none; -webkit-user-select: none; position: relative; overflow: hidden;
+  }
+  .evt::after { content:''; position:absolute; inset:0; opacity:0; transition:opacity 0.2s; border-radius:8px; }
+  .evt:hover { background:#1A1A24; }
+  .evt:active { transform:scale(0.96); }
+  .evt.pop::after { opacity:1; }
+  .evt.disabled { cursor:not-allowed; pointer-events:none; }
+
+  /* bad events — red/orange */
+  .evt.bad::after   { background:rgba(192,57,43,0.12); }
+  .evt.bad.enabled  { box-shadow:inset 0 0 32px rgba(192,57,43,0.18); }
+  .evt.bad .evt-name  { color:#e74c3c; }
+  .evt.bad .evt-count { color:#c0392b; }
+
+  /* multi-kill events — orange */
+  .evt.multi::after   { background:rgba(230,126,34,0.12); }
+  .evt.multi.enabled  { box-shadow:inset 0 0 32px rgba(230,126,34,0.18); }
+  .evt.multi .evt-name  { color:#e67e22; }
+  .evt.multi .evt-count { color:#d35400; }
+
+  /* shared aced — purple */
+  .evt.epic::after   { background:rgba(142,68,173,0.12); }
+  .evt.epic.enabled  { box-shadow:inset 0 0 32px rgba(142,68,173,0.18); }
+  .evt.epic .evt-name  { color:#9b59b6; }
+  .evt.epic .evt-count { color:#8e44ad; }
+
+  .auto-badge {
+    position:absolute; top:5px; right:5px; font-size:9px; font-weight:600;
+    letter-spacing:0.08em; text-transform:uppercase;
+    background:rgba(200,155,60,0.15); color:var(--gold);
+    border:1px solid rgba(200,155,60,0.3); border-radius:4px; padding:2px 5px;
+  }
+
+  .evt-icon  { font-size:22px; margin-bottom:6px; display:block; }
+  .evt-name  { font-family:'Cinzel',serif; font-size:12px; font-weight:700; margin-bottom:3px; }
+  .evt-rule  { font-size:10px; color:var(--muted); margin-bottom:8px; line-height:1.4; }
+  .evt-count { font-family:'Cinzel',serif; font-size:26px; font-weight:900; line-height:1; }
+  .evt-label { font-size:10px; color:var(--muted); margin-top:3px; letter-spacing:0.1em; text-transform:uppercase; }
+
+  /* teammate cards */
+  .teammate-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:1.5rem; }
+
+  .tm-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 1rem 1rem;
+  }
+  .tm-name { font-family:'Cinzel',serif; font-size:12px; font-weight:700; color:var(--text); margin-bottom:0.6rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tm-stats { display:flex; gap:8px; }
+  .tm-stat { flex:1; text-align:center; }
+  .tm-stat-val { font-family:'Cinzel',serif; font-size:20px; font-weight:900; color:var(--muted); line-height:1; }
+  .tm-stat-lbl { font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; margin-top:3px; }
+
+  /* log */
+  .log { background:var(--surface); border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-bottom:1.25rem; }
+  .log-head { padding:8px 14px; font-size:10px; font-weight:600; letter-spacing:0.15em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+  .log-body { max-height:160px; overflow-y:auto; }
+  .log-body::-webkit-scrollbar { width:4px; }
+  .log-body::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+  .log-empty { padding:20px; text-align:center; font-size:13px; color:var(--muted); }
+  .log-row { display:flex; align-items:center; gap:8px; padding:7px 14px; font-size:13px; border-bottom:1px solid var(--border); animation:fadeIn 0.2s ease; }
+  .log-row:last-child { border-bottom:none; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:none} }
+  .log-dot  { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .log-who  { font-size:11px; padding:1px 5px; border-radius:3px; font-weight:600; letter-spacing:0.04em; flex-shrink:0; max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .log-who.bad  { color:#e74c3c; background:rgba(231,76,60,0.1);  border:1px solid rgba(231,76,60,0.2); }
+  .log-who.good { color:#2ecc71; background:rgba(39,174,96,0.1);  border:1px solid rgba(39,174,96,0.2); }
+  .log-who.both { color:#9b59b6; background:rgba(155,89,182,0.1); border:1px solid rgba(155,89,182,0.2); }
+  .log-event { font-weight:500; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .log-src  { font-size:11px; color:var(--gold); background:rgba(200,155,60,0.1); border:1px solid rgba(200,155,60,0.2); border-radius:3px; padding:1px 5px; flex-shrink:0; }
+  .log-sips { color:var(--muted); font-size:12px; flex-shrink:0; }
+  .log-time { color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; flex-shrink:0; }
+
+  /* buttons */
+  .btn-row { display:flex; gap:8px; }
+  .btn {
+    flex:1; padding:9px 12px; border-radius:6px; border:1px solid var(--border);
+    background:transparent; cursor:pointer; font-size:13px; font-family:'Barlow',sans-serif;
+    color:var(--muted); transition:all 0.15s; font-weight:500;
+  }
+  .btn:hover { background:var(--surface); color:var(--text); border-color:var(--gold); }
+  .btn.primary {
+    background:rgba(200,155,60,0.12); border-color:rgba(200,155,60,0.4);
+    color:var(--gold-lt); font-family:'Cinzel',serif; font-size:14px;
+    font-weight:700; padding:11px; width:100%; margin-bottom:0.75rem; letter-spacing:0.05em;
+  }
+  .btn.primary:hover { background:rgba(200,155,60,0.2); border-color:var(--gold); }
+  .btn.danger { color:#e74c3c; border-color:#e74c3c; }
+  .btn.danger:hover { background:rgba(231,76,60,0.1); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ══════════ SETUP SCREEN ══════════ -->
+  <div id="setup-screen">
+    <p class="eyebrow">League of Legends</p>
+    <h1>Drink Tracker</h1>
+
+    <div class="ssl-notice">
+      <strong>One-time browser setup:</strong><br>
+      League's local API uses a self-signed certificate browsers block by default.
+      Open <a onclick="openCert()">https://127.0.0.1:2999</a> in this same browser,
+      accept the security warning, then come back and hit Connect.
+    </div>
+
+    <button class="btn primary" onclick="connectAndFetch()">Connect to live game</button>
+    <button class="btn" style="width:100%;margin-bottom:0.5rem;" onclick="skipConnect()">Skip — manual mode</button>
+  </div>
+
+  <!-- ══════════ CHECKLIST SCREEN ══════════ -->
+  <div id="checklist-screen">
+    <p class="eyebrow" style="text-align:center;">League of Legends</p>
+    <h1 style="text-align:center;">Select Participants</h1>
+
+    <div class="check-card" id="team-checklist"></div>
+
+    <button class="btn primary" onclick="confirmParticipants()">Start Tracking</button>
+    <button class="btn" style="width:100%;" onclick="goSetup()">Back</button>
+  </div>
+
+  <!-- ══════════ MAIN SCREEN ══════════ -->
+  <div id="main-screen">
+
+    <header>
+      <p class="eyebrow">League of Legends</p>
+      <h1>Drink Tracker</h1>
+    </header>
+
+    <div class="conn-bar">
+      <div class="conn-dot" id="conn-dot"></div>
+      <span class="conn-label" id="conn-label">Connecting...</span>
+      <span class="conn-manual" onclick="goSetup()">change setup</span>
+    </div>
+
+    <div class="flash hidden" id="flash">
+      <p class="flash-title" id="flash-title"></p>
+      <p class="flash-sub"   id="flash-sub"></p>
+    </div>
+
+    <div class="divider"><span class="divider-icon">✦</span></div>
+
+    <!-- HOST SECTION -->
+    <div class="section-hd">
+      <p class="section-name" id="my-label">You</p>
+      <p class="section-sips">Sips: <span id="my-tot">0</span></p>
+    </div>
+
+    <div class="grid">
+      <div class="evt bad disabled" onclick="trigger('death','me')">
+        <span class="auto-badge" id="badge-death">auto</span>
+        <span class="evt-icon">💀</span>
+        <p class="evt-name">Death</p>
+        <p class="evt-rule">You die — you drink</p>
+        <p class="evt-count" id="n-death">0</p>
+        <p class="evt-label">1 sip</p>
+      </div>
+      <div class="evt bad disabled" onclick="trigger('kill','me')">
+        <span class="auto-badge" id="badge-kill">auto</span>
+        <span class="evt-icon">⚔️</span>
+        <p class="evt-name">Kill</p>
+        <p class="evt-rule">Teammate kills — you drink</p>
+        <p class="evt-count" id="n-kill">0</p>
+        <p class="evt-label">1 sip</p>
+      </div>
+      <div class="evt bad disabled" onclick="trigger('firstblood','me')">
+        <span class="auto-badge" id="badge-firstblood">auto</span>
+        <span class="evt-icon">🩸</span>
+        <p class="evt-name">First Blood</p>
+        <p class="evt-rule">Teammate draws first — you drink</p>
+        <p class="evt-count" id="n-firstblood">0</p>
+        <p class="evt-label">1 sip</p>
+      </div>
+      <div class="evt epic disabled" onclick="trigger('aced','me')">
+        <span class="auto-badge" id="badge-aced">auto</span>
+        <span class="evt-icon">💫</span>
+        <p class="evt-name">Aced</p>
+        <p class="evt-rule">Team wiped — everyone drinks</p>
+        <p class="evt-count" id="n-aced">0</p>
+        <p class="evt-label">3 sips</p>
+      </div>
+    </div>
+
+    <!-- MULTI-KILL ROW -->
+    <div class="grid wide">
+      <div class="evt multi disabled" onclick="trigger('double','me')">
+        <span class="auto-badge" id="badge-double">auto</span>
+        <span class="evt-icon">✌️</span>
+        <p class="evt-name">Double</p>
+        <p class="evt-rule">Teammate double — you drink</p>
+        <p class="evt-count" id="n-double">0</p>
+        <p class="evt-label">2 sips</p>
+      </div>
+      <div class="evt multi disabled" onclick="trigger('triple','me')">
+        <span class="auto-badge" id="badge-triple">auto</span>
+        <span class="evt-icon">🔱</span>
+        <p class="evt-name">Triple</p>
+        <p class="evt-rule">Teammate triple — you drink</p>
+        <p class="evt-count" id="n-triple">0</p>
+        <p class="evt-label">3 sips</p>
+      </div>
+      <div class="evt multi disabled" onclick="trigger('quadra','me')">
+        <span class="auto-badge" id="badge-quadra">auto</span>
+        <span class="evt-icon">⚡</span>
+        <p class="evt-name">Quadra</p>
+        <p class="evt-rule">Teammate quadra — you drink</p>
+        <p class="evt-count" id="n-quadra">0</p>
+        <p class="evt-label">4 sips</p>
+      </div>
+    </div>
+
+    <!-- PENTA ROW -->
+    <div class="grid" style="grid-template-columns:minmax(0,1fr);margin-bottom:1.5rem;">
+      <div class="evt epic disabled" onclick="trigger('penta','me')" style="padding:1rem;">
+        <span class="auto-badge" id="badge-penta">auto</span>
+        <span class="evt-icon">👑</span>
+        <p class="evt-name">Penta Kill</p>
+        <p class="evt-rule">Teammate penta — finish your drink</p>
+        <p class="evt-count" id="n-penta">0</p>
+        <p class="evt-label">Finish drink</p>
+      </div>
+    </div>
+
+    <div class="divider"><span class="divider-icon">✦</span></div>
+
+    <!-- TEAMMATE SECTION -->
+    <div class="section-hd" style="margin-bottom:0.75rem;">
+      <p class="section-name" style="color:var(--muted);">Teammates</p>
+    </div>
+    <div class="teammate-grid" id="teammate-grid"></div>
+
+    <div class="divider"><span class="divider-icon">✦</span></div>
+
+    <!-- LOG -->
+    <div class="log">
+      <div class="log-head">
+        <span>Event log</span>
+        <span id="log-count" style="color:var(--gold)">0 events</span>
+      </div>
+      <div class="log-body" id="log-body">
+        <div class="log-empty">Waiting for events...</div>
+      </div>
+    </div>
+
+    <div class="btn-row" id="btn-row-normal">
+      <button class="btn" onclick="startReset()">Reset match</button>
+      <button class="btn" onclick="undoLast()">Undo last</button>
+      <button class="btn" onclick="exportCSV()">Export log</button>
+    </div>
+    <div class="btn-row hidden" id="btn-row-confirm">
+      <button class="btn danger" onclick="confirmReset()">Yes, reset</button>
+      <button class="btn"        onclick="cancelReset()">Cancel</button>
+    </div>
+
+  </div>
+
+</div>
+<script>
+const API = 'https://127.0.0.1:2999/liveclientdata';
+
+// ── State ───────────────────────────────
+let myName          = '';
+let myTeam          = '';
+let teamPlayers     = [];   // all teammates from API (excluding self)
+let participants    = [];   // selected subset
+let pollTimer       = null;
+let flashTimer      = null;
+let isAutoMode      = false;
+let firstBloodSeen  = false;
+let seenIDs         = new Set();
+let eventLog        = [];
+
+// per-event sip cost
+const SIPS = { death:1, kill:1, firstblood:1, aced:3, double:2, triple:3, quadra:4, penta:5 };
+
+// teammate sip tracking: { name: { deaths, sips } }
+let tmStats = {};
+
+// host event counts
+let hostCounts = { death:0, kill:0, firstblood:0, aced:0, double:0, triple:0, quadra:0, penta:0 };
+let hostTotal  = 0;
+
+// ── Screen navigation ──────────────────
+function openCert() { window.open('https://127.0.0.1:2999', '_blank'); }
+
+function goSetup() {
+  stopPolling();
+  myName = ''; myTeam = ''; teamPlayers = []; participants = [];
+  show('setup-screen');
+}
+
+function show(id) {
+  ['setup-screen','checklist-screen','main-screen'].forEach(s => {
+    document.getElementById(s).style.display = s === id ? 'block' : 'none';
+  });
+}
+
+// ── Connect flow ───────────────────────
+async function connectAndFetch() {
+  try {
+    const nr = await fetch(API + '/activeplayername', { mode:'cors' });
+    if (!nr.ok) throw new Error('no game');
+    myName = (await nr.text()).replace(/"/g,'').trim().split('#')[0];
+
+    const lr = await fetch(API + '/playerlist', { mode:'cors' });
+    const players = await lr.json();
+    const me = players.find(p => p.summonerName.split('#')[0] === myName);
+    if (me) myTeam = me.team;
+
+    // get teammates (same team, not me)
+    teamPlayers = players
+      .filter(p => p.team === myTeam && p.summonerName.split('#')[0] !== myName)
+      .map(p => p.summonerName.split('#')[0]);
+
+    buildChecklist();
+    show('checklist-screen');
+  } catch(e) {
+    alert('No active game found. Make sure League is running and you are in a match, then try again.');
+  }
+}
+
+function skipConnect() {
+  isAutoMode = false;
+  participants = [];
+  startMain(false);
+}
+
+function buildChecklist() {
+  const el = document.getElementById('team-checklist');
+  el.innerHTML = `
+    <div class="check-head">Your team — select participants</div>
+    <div class="check-row you">
+      <div class="check-box on"></div>
+      <span class="check-name">${myName}</span>
+      <span class="check-you">you</span>
+    </div>
+    ${teamPlayers.map(name => `
+      <div class="check-row" id="chk-${sanitize(name)}" onclick="toggleCheck('${name}')">
+        <div class="check-box" id="box-${sanitize(name)}"></div>
+        <span class="check-name">${name}</span>
+      </div>
+    `).join('')}
+  `;
+}
+
+function sanitize(name) { return name.replace(/[^a-zA-Z0-9]/g,'_'); }
+
+function toggleCheck(name) {
+  const box = document.getElementById('box-' + sanitize(name));
+  const idx = participants.indexOf(name);
+  if (idx === -1) {
+    if (participants.length >= 4) { alert('Max 4 teammates (5 total including you).'); return; }
+    participants.push(name);
+    box.classList.add('on');
+  } else {
+    participants.splice(idx, 1);
+    box.classList.remove('on');
+  }
+}
+
+function confirmParticipants() {
+  if (participants.length === 0) { alert('Select at least one teammate to track.'); return; }
+  startMain(true);
+}
+
+function startMain(auto) {
+  isAutoMode = auto;
+  tmStats = {};
+  participants.forEach(n => { tmStats[n] = { deaths:0, sips:0 }; });
+
+  document.getElementById('my-label').textContent = myName || 'You';
+  buildTeammateCards();
+  show('main-screen');
+
+  if (auto) {
+    setConnStatus('live', '<b>' + myName + '</b> · ' + participants.length + ' teammate' + (participants.length !== 1 ? 's' : '') + ' tracked');
+    enableCards();
+    pollTimer = setInterval(pollOnce, 2500);
+  } else {
+    setConnStatus('manual', 'Manual mode');
+    hideBadges();
+    enableCards();
+  }
+}
+
+// ── Teammate cards ─────────────────────
+function buildTeammateCards() {
+  const grid = document.getElementById('teammate-grid');
+  if (!participants.length) { grid.innerHTML = '<p style="font-size:13px;color:var(--muted);margin-bottom:1rem;">No teammates selected.</p>'; return; }
+  grid.innerHTML = participants.map(name => `
+    <div class="tm-card" id="tm-${sanitize(name)}">
+      <p class="tm-name">${name}</p>
+      <div class="tm-stats">
+        <div class="tm-stat">
+          <p class="tm-stat-val" id="tm-deaths-${sanitize(name)}">0</p>
+          <p class="tm-stat-lbl">Deaths</p>
+        </div>
+        <div class="tm-stat">
+          <p class="tm-stat-val" id="tm-sips-${sanitize(name)}">0</p>
+          <p class="tm-stat-lbl">Sips</p>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updateTeammateCard(name) {
+  const s = sanitize(name);
+  const el_d = document.getElementById('tm-deaths-' + s);
+  const el_s = document.getElementById('tm-sips-' + s);
+  if (el_d) el_d.textContent = tmStats[name].deaths;
+  if (el_s) el_s.textContent = tmStats[name].sips;
+}
+
+// ── Connection status ──────────────────
+function setConnStatus(state, msg) {
+  const dot = document.getElementById('conn-dot');
+  dot.className = 'conn-dot' + (state==='live'?' live':state==='err'?' err':'');
+  document.getElementById('conn-label').innerHTML = msg;
+}
+
+function hideBadges() { document.querySelectorAll('.auto-badge').forEach(el => el.style.display = 'none'); }
+function enableCards() { document.querySelectorAll('.evt').forEach(el => { el.classList.remove('disabled'); el.classList.add('enabled'); }); }
+function disableCards() { document.querySelectorAll('.evt').forEach(el => { el.classList.remove('enabled'); el.classList.add('disabled'); }); }
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+// ── Polling ────────────────────────────
+async function pollOnce() {
+  try {
+    const er = await fetch(API + '/eventdata', { mode:'cors' });
+    const ed = await er.json();
+    processEvents(ed.Events || []);
+  } catch(e) {
+    setConnStatus('err', 'Game disconnected — waiting...');
+  }
+}
+
+// ── Event processing ───────────────────
+function processEvents(events) {
+  events.forEach(ev => {
+    if (seenIDs.has(ev.EventID)) return;
+    seenIDs.add(ev.EventID);
+    const name = ev.EventName;
+    const killer = (ev.KillerName || '').split('#')[0];
+    const victim = (ev.VictimName || '').split('#')[0];
+
+    // ── ChampionKill ──
+    if (name === 'ChampionKill') {
+      // you died
+      if (victim === myName) trigger('death', 'me', 'auto');
+
+      // teammate died — teammate drinks
+      if (participants.includes(victim)) {
+        tmDrink(victim, 1, 'death');
+      }
+
+      // skip kill drinks for first blood — FirstBlood event handles it
+      if (!firstBloodSeen) {
+        firstBloodSeen = 'pending';
+        // don't process kill drinks here — FirstBlood event fires next and handles it
+      } else {
+        // regular kill — killer exempt, everyone else drinks
+        if (killer === myName) {
+          participants.forEach(p => tmDrink(p, 1, 'kill'));
+        } else if (participants.includes(killer)) {
+          trigger('kill', 'me', 'auto');
+          participants.forEach(p => { if (p !== killer) tmDrink(p, 1, 'kill'); });
+        }
+      }
+    }
+
+    // ── FirstBlood ──
+    if (name === 'FirstBlood' && firstBloodSeen === 'pending') {
+      firstBloodSeen = true;
+      const recv = (ev.Recipient || '').split('#')[0];
+      if (recv === myName) {
+        // YOU drew first — teammates drink, you're exempt
+        participants.forEach(p => tmDrink(p, 1, 'firstblood'));
+      } else if (participants.includes(recv)) {
+        // TEAMMATE drew first — you drink, other teammates drink
+        trigger('firstblood', 'me', 'auto');
+        participants.forEach(p => { if (p !== recv) tmDrink(p, 1, 'firstblood'); });
+      }
+    }
+
+    // ── Multi-kills ──
+    if (name === 'Multikill') {
+      const streak = ev.KillStreak || 0;
+      const type   = streak === 2 ? 'double' : streak === 3 ? 'triple' : streak === 4 ? 'quadra' : streak >= 5 ? 'penta' : null;
+      if (type) {
+        if (killer === myName) {
+          // YOU got the multi-kill — teammates drink, you're exempt
+          participants.forEach(p => tmDrink(p, SIPS[type], type));
+        } else if (participants.includes(killer)) {
+          // TEAMMATE got the multi-kill — you drink, other teammates drink
+          trigger(type, 'me', 'auto');
+          participants.forEach(p => {
+            if (p !== killer) tmDrink(p, SIPS[type], type);
+          });
+        }
+      }
+    }
+
+    // ── Ace ──
+    if (name === 'Ace' && myTeam) {
+      const acingTeam = ev.AcingTeam || ev.AceingTeam || '';
+      if (acingTeam && acingTeam !== myTeam) {
+        trigger('aced', 'me', 'auto');
+        participants.forEach(p => tmDrink(p, 3, 'aced'));
+      }
+    }
+  });
+}
+
+// ── Teammate drink ─────────────────────
+function tmDrink(name, sips, evtType) {
+  if (!tmStats[name]) return;
+  if (evtType === 'death') tmStats[name].deaths++;
+  tmStats[name].sips += sips;
+  updateTeammateCard(name);
+
+  const now  = new Date();
+  const time = now.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+  eventLog.unshift({
+    who: name, label: evtType.charAt(0).toUpperCase() + evtType.slice(1),
+    sips, dot: '#27ae60', whoClass: 'good', time, src: 'auto', ts: Date.now()
+  });
+  
+  renderLog();
+}
+
+// ── Sound ──────────────────────────────
+let actx = null;
+function getAC() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+
+function playSound(type) {
+  try {
+    const c = getAC(), t = c.currentTime;
+
+    if (type === 'death') {
+      // sad descending trombone
+      [440,392,349,311,277].forEach((f,i) => {
+        const o=c.createOscillator(),g=c.createGain(),s=t+i*0.18;
+        o.type='sawtooth'; o.frequency.setValueAtTime(f,s); o.frequency.linearRampToValueAtTime(f*0.93,s+0.2);
+        g.gain.setValueAtTime(0,s); g.gain.linearRampToValueAtTime(0.2,s+0.04); g.gain.setValueAtTime(0.2,s+0.15); g.gain.linearRampToValueAtTime(0,s+0.22);
+        o.connect(g); g.connect(c.destination); o.start(s); o.stop(s+0.25);
+      });
+    } else if (type === 'kill' || type === 'firstblood') {
+      // sad falling notes
+      [330,294,262,247].forEach((f,i) => {
+        const o=c.createOscillator(),g=c.createGain(),s=t+i*0.15;
+        o.type='triangle'; o.frequency.setValueAtTime(f,s); o.frequency.linearRampToValueAtTime(f*0.9,s+0.18);
+        g.gain.setValueAtTime(0.18,s); g.gain.linearRampToValueAtTime(0,s+0.2);
+        o.connect(g); g.connect(c.destination); o.start(s); o.stop(s+0.22);
+      });
+    } else if (type === 'double') {
+      // two punchy hits
+      [300,260].forEach((f,i) => {
+        const o=c.createOscillator(),g=c.createGain(),s=t+i*0.22;
+        o.type='sawtooth'; o.frequency.setValueAtTime(f,s); o.frequency.linearRampToValueAtTime(f*0.85,s+0.2);
+        g.gain.setValueAtTime(0.22,s); g.gain.linearRampToValueAtTime(0,s+0.22);
+        o.connect(g); g.connect(c.destination); o.start(s); o.stop(s+0.25);
+      });
+    } else if (type === 'triple') {
+      [330,294,247].forEach((f,i) => {
+        const o=c.createOscillator(),g=c.createGain(),s=t+i*0.18;
+        o.type='sawtooth'; o.frequency.setValueAtTime(f,s); o.frequency.linearRampToValueAtTime(f*0.85,s+0.2);
+        g.gain.setValueAtTime(0.22,s); g.gain.linearRampToValueAtTime(0,s+0.22);
+        o.connect(g); g.connect(c.destination); o.start(s); o.stop(s+0.25);
+      });
+    } else if (type === 'quadra') {
+      [350,310,270,230].forEach((f,i) => {
+        const o=c.createOscillator(),g=c.createGain(),s=t+i*0.15;
+        o.type='sawtooth'; o.frequency.setValueAtTime(f,s); o.frequency.linearRampToValueAtTime(f*0.83,s+0.2);
+        g.gain.setValueAtTime(0.22,s); g.gain.linearRampToValueAtTime(0,s+0.22);
+        o.connect(g); g.connect(c.destination); o.start(s); o.stop(s+0.25);
+      });
+    } else if (type === 'penta') {
+      // dramatic funeral march + bass
+      [220,196,175,165,147].forEach((f,i) => {
+        const o=c.createOscillator(),g=c.createGain(),s=t+i*0.22;
+        o.type='sawtooth'; o.frequency.setValueAtTime(f,s); o.frequency.linearRampToValueAtTime(f*0.9,s+0.25);
+        g.gain.setValueAtTime(0,s); g.gain.linearRampToValueAtTime(0.28,s+0.04); g.gain.setValueAtTime(0.28,s+0.2); g.gain.linearRampToValueAtTime(0,s+0.26);
+        o.connect(g); g.connect(c.destination); o.start(s); o.stop(s+0.28);
+      });
+      const o2=c.createOscillator(),g2=c.createGain();
+      o2.type='sine'; o2.frequency.setValueAtTime(55,t); o2.frequency.linearRampToValueAtTime(30,t+1.2);
+      g2.gain.setValueAtTime(0.4,t); g2.gain.exponentialRampToValueAtTime(0.001,t+1.3);
+      o2.connect(g2); g2.connect(c.destination); o2.start(t); o2.stop(t+1.3);
+    } else if (type === 'aced') {
+      // dramatic crash — everyone drinks
+      [233,277,349,466].forEach(f => {
+        const o=c.createOscillator(),g=c.createGain();
+        o.type='sawtooth'; o.frequency.setValueAtTime(f,t);
+        g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.14,t+0.05); g.gain.setValueAtTime(0.14,t+0.7); g.gain.linearRampToValueAtTime(0,t+0.9);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+0.95);
+      });
+      const bufLen=Math.floor(c.sampleRate*0.15),buf=c.createBuffer(1,bufLen,c.sampleRate),data=buf.getChannelData(0);
+      for(let i=0;i<bufLen;i++) data[i]=(Math.random()*2-1)*0.08;
+      const src=c.createBufferSource(),gn=c.createGain();
+      src.buffer=buf; gn.gain.setValueAtTime(1,t); gn.gain.linearRampToValueAtTime(0,t+0.15);
+      src.connect(gn); gn.connect(c.destination); src.start(t);
+    }
+  } catch(e) {}
+}
+
+// ── Host trigger ───────────────────────
+function trigger(type, who, source) {
+  playSound(type);
+  hostCounts[type]++;
+  const sips = SIPS[type];
+  hostTotal += sips;
+
+  document.getElementById('n-' + type).textContent = hostCounts[type];
+  document.getElementById('my-tot').textContent     = hostTotal;
+
+  // flash
+  const isMulti = ['double','triple','quadra','penta'].includes(type);
+  const f = document.getElementById('flash');
+  f.className = 'flash ' + (type === 'aced' ? 'epic' : isMulti ? 'multi' : 'bad');
+  const labels = { death:'Death', kill:'Kill', firstblood:'First Blood', aced:'Aced', double:'Double Kill', triple:'Triple Kill', quadra:'Quadra Kill', penta:'PENTA KILL' };
+  document.getElementById('flash-title').textContent = labels[type] + ' — ' + (type === 'aced' ? 'Everyone drinks!' : type === 'penta' ? 'Finish your drink!' : 'You drink!');
+  document.getElementById('flash-sub').textContent   = type === 'penta' ? 'Finish it' : sips === 1 ? '1 sip' : sips + ' sips';
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => f.classList.add('hidden'), 2200);
+
+  // card pop
+  const card = document.getElementById('n-' + type)?.closest('.evt');
+  if (card) { card.classList.add('pop'); setTimeout(() => card.classList.remove('pop'), 400); }
+
+  // log
+  const now  = new Date();
+  const time = now.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+  eventLog.unshift({
+    who: myName || 'You', label: labels[type], sips,
+    dot: type === 'aced' ? '#9b59b6' : isMulti ? '#e67e22' : '#e74c3c',
+    whoClass: type === 'aced' ? 'both' : 'bad',
+    time, src: source || 'manual', ts: Date.now()
+  });
+  
+  renderLog();
+}
+
+// ── Log ────────────────────────────────
+function renderLog() {
+  const body = document.getElementById('log-body');
+  document.getElementById('log-count').textContent = eventLog.length + ' event' + (eventLog.length !== 1 ? 's' : '');
+  if (!eventLog.length) { body.innerHTML = '<div class="log-empty">Waiting for events...</div>'; return; }
+  body.innerHTML = eventLog.map(e => `
+    <div class="log-row">
+      <span class="log-dot" style="background:${e.dot}"></span>
+      <span class="log-who ${e.whoClass}">${e.who}</span>
+      <span class="log-event">${e.label}</span>
+      ${e.src === 'auto' ? '<span class="log-src">auto</span>' : ''}
+      <span class="log-sips">${e.sips === 5 ? 'finish' : e.sips + ' sip' + (e.sips > 1 ? 's' : '')}</span>
+      <span class="log-time">${e.time}</span>
+    </div>
+  `).join('');
+}
+
+// ── Reset / Undo ───────────────────────
+function exportCSV() {
+  if (!eventLog.length) { alert('No events to export yet.'); return; }
+  const headers = ['Time','Who','Event','Sips','Source'];
+  const rows = [...eventLog].reverse().map(e => [
+    e.time,
+    e.who,
+    e.label,
+    e.sips === 5 ? 'finish' : e.sips,
+    e.src
+  ]);
+  const csv = [headers, ...rows].map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(',')).join('\n');
+  const blob = new Blob([csv], { type:'text/csv' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  a.download = 'lol_drink_log_' + new Date().toISOString().slice(0,19).replace(/[T:]/g,'-') + '.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+function startReset() {
+  document.getElementById('btn-row-normal').classList.add('hidden');
+  document.getElementById('btn-row-confirm').classList.remove('hidden');
+}
+function cancelReset() {
+  document.getElementById('btn-row-normal').classList.remove('hidden');
+  document.getElementById('btn-row-confirm').classList.add('hidden');
+}
+function confirmReset() {
+  hostCounts = { death:0, kill:0, firstblood:0, aced:0, double:0, triple:0, quadra:0, penta:0 };
+  hostTotal = 0; eventLog = []; firstBloodSeen = false; seenIDs.clear();
+  Object.keys(hostCounts).forEach(k => { const el = document.getElementById('n-' + k); if(el) el.textContent = '0'; });
+  document.getElementById('my-tot').textContent  = '0';
+  document.getElementById('flash').className     = 'flash hidden';
+  participants.forEach(n => { tmStats[n] = { deaths:0, sips:0 }; updateTeammateCard(n); });
+  renderLog(); cancelReset();
+}
+function undoLast() {
+  if (!eventLog.length) return;
+  const last = eventLog.shift();
+  // figure out if it was host or teammate
+  const isHost = (last.who === (myName || 'You') || last.whoClass === 'both' || last.whoClass === 'bad');
+  if (isHost) {
+    const typeMap = { 'Death':'death','Kill':'kill','First Blood':'firstblood','Aced':'aced','Double Kill':'double','Triple Kill':'triple','Quadra Kill':'quadra','PENTA KILL':'penta' };
+    const key = typeMap[last.label];
+    if (key && hostCounts[key] > 0) {
+      hostCounts[key]--;
+      hostTotal -= last.sips;
+      const el = document.getElementById('n-' + key); if(el) el.textContent = hostCounts[key];
+      document.getElementById('my-tot').textContent = hostTotal;
+    }
+  } else {
+    if (tmStats[last.who]) {
+      tmStats[last.who].sips -= last.sips;
+      if (last.label === 'Death') tmStats[last.who].deaths--;
+      updateTeammateCard(last.who);
+    }
+  }
+  renderLog();
+}
+</script>
+</body>
+</html>
